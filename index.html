@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>JEJAK SAHABAT BUMI - Deteksi Sampah AI</title>
-    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
     <style>
         * { box-sizing: border-box; }
         body {
@@ -15,29 +15,39 @@
             display: flex;
             flex-direction: column;
             align-items: center;
-            padding: 16px;
+            padding: 14px;
             margin: 0;
         }
         h1 {
             color: #1b5e20;
             margin: 4px 0;
-            font-size: 24px;
+            font-size: 22px;
             text-align: center;
-            letter-spacing: 0.5px;
         }
         p.subtitle {
             color: #4f6355;
-            margin: 0 0 16px 0;
-            font-size: 14px;
+            margin: 0 0 12px 0;
+            font-size: 13.5px;
             text-align: center;
             max-width: 520px;
         }
+        .ai-status-bar {
+            background: #e8f5e9;
+            color: #1b5e20;
+            border: 1px solid #a5d6a7;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 12.5px;
+            font-weight: 600;
+            margin-bottom: 12px;
+            display: inline-block;
+        }
         .container {
             background: #ffffff;
-            padding: 20px;
+            padding: 16px;
             border-radius: 18px;
             box-shadow: 0 6px 20px rgba(27, 94, 32, 0.08);
-            max-width: 560px;
+            max-width: 540px;
             width: 100%;
             text-align: center;
         }
@@ -46,20 +56,24 @@
             flex-wrap: wrap;
             gap: 8px;
             justify-content: center;
-            margin-bottom: 14px;
+            margin-bottom: 12px;
         }
-        button {
+        button, .file-label {
             border: none;
-            padding: 10px 14px;
-            font-size: 13.5px;
+            padding: 10px 13px;
+            font-size: 13px;
             border-radius: 10px;
             cursor: pointer;
             font-weight: 600;
             transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
         }
         #start-btn { background-color: #2e7d32; color: #ffffff; }
-        #start-btn:hover { background-color: #1b5e20; }
+        #start-btn:disabled { background-color: #81c784; cursor: wait; }
         .btn-cam { background-color: #e3f2fd; color: #0d47a1; border: 1px solid #90caf9; }
+        .btn-snap { background-color: #f3e5f5; color: #6a1b9a; border: 1px solid #ce93d8; }
         .btn-secondary { background-color: #e8f5e9; color: #1b5e20; border: 1px solid #a5d6a7; }
         .btn-secondary.active { background-color: #1b5e20; color: #ffffff; }
         .btn-quiz { background-color: #fff3e0; color: #e65100; border: 1px solid #ffcc80; }
@@ -69,14 +83,14 @@
             position: relative;
             width: 100%;
             aspect-ratio: 4 / 3;
-            max-height: 360px;
-            margin: 10px auto;
+            max-height: 350px;
+            margin: 8px auto;
             border-radius: 14px;
             overflow: hidden;
             border: 3px solid #d8e6dc;
             background: #111814;
         }
-        video, canvas {
+        video, canvas, #preview-img {
             position: absolute;
             top: 0;
             left: 0;
@@ -84,14 +98,15 @@
             height: 100%;
             object-fit: cover;
         }
+        #preview-img { display: none; }
 
         .quiz-panel {
             display: none;
             background: #fff8e1;
             border: 1px solid #ffe082;
             border-radius: 12px;
-            padding: 12px 14px;
-            margin-top: 12px;
+            padding: 10px 12px;
+            margin-top: 10px;
             text-align: left;
         }
         .quiz-header {
@@ -100,20 +115,20 @@
             align-items: center;
             font-weight: bold;
             color: #e65100;
-            margin-bottom: 6px;
-            font-size: 14px;
+            margin-bottom: 4px;
+            font-size: 13.5px;
         }
         .score-pill {
             background: #ef6c00;
             color: #ffffff;
-            padding: 3px 10px;
+            padding: 2px 10px;
             border-radius: 20px;
-            font-size: 12.5px;
+            font-size: 12px;
         }
 
         .result-box {
-            margin-top: 14px;
-            padding: 14px 16px;
+            margin-top: 12px;
+            padding: 12px 14px;
             border-radius: 12px;
             background-color: #f6f8f7;
             border-left: 6px solid #9e9e9e;
@@ -125,10 +140,10 @@
             display: inline-block;
             padding: 4px 10px;
             border-radius: 20px;
-            font-size: 12px;
+            font-size: 11.5px;
             font-weight: bold;
             color: #ffffff;
-            margin-bottom: 6px;
+            margin-bottom: 5px;
         }
     </style>
 </head>
@@ -136,17 +151,21 @@
 
     <h1>🌍 JEJAK SAHABAT BUMI</h1>
     <p class="subtitle">Deteksi sampah organik dan anorganik secara langsung lewat kamera HP atau laptop</p>
+    <div id="ai-status" class="ai-status-bar">⏳ Menyiapkan sensor AI otomatis...</div>
 
     <div class="container">
         <div class="controls">
-            <button id="start-btn" onclick="startApp()">Mulai Kamera</button>
-            <button id="cam-btn" class="btn-cam" onclick="switchCamera()">🔄 Kamera: Belakang</button>
-            <button id="voice-btn" class="btn-secondary active" onclick="toggleVoice()">🔊 Suara: ON</button>
-            <button id="quiz-btn" class="btn-quiz" onclick="toggleQuiz()">🎯 Mode Kuis: OFF</button>
+            <button id="start-btn" onclick="startApp()">📷 Buka Kamera</button>
+            <button id="cam-btn" class="btn-cam" onclick="switchCamera()">🔄 Belakang</button>
+            <label class="file-label btn-snap" for="photo-input">📸 Foto / Galeri</label>
+            <input type="file" id="photo-input" accept="image/*" capture="environment" style="display:none" onchange="handlePhotoUpload(event)">
+            <button id="voice-btn" class="btn-secondary active" onclick="toggleVoice()">🔊 Suara</button>
+            <button id="quiz-btn" class="btn-quiz" onclick="toggleQuiz()">🎯 Kuis: OFF</button>
         </div>
 
         <div class="stage">
             <video id="webcam" autoplay playsinline muted></video>
+            <img id="preview-img" alt="Pratinjau Foto">
             <canvas id="overlay"></canvas>
         </div>
 
@@ -155,16 +174,16 @@
                 <span>🎯 Tantangan JEJAK SAHABAT BUMI</span>
                 <span id="score-display" class="score-pill">Skor: 0</span>
             </div>
-            <div id="mission-text" style="font-size: 14px; color: #333;">
-                Tekan "Mulai Kamera" untuk memulai tantangan!
+            <div id="mission-text" style="font-size: 13.5px; color: #333;">
+                Tekan "Buka Kamera" atau "Foto / Galeri" untuk memulai!
             </div>
         </div>
 
         <div id="result-box" class="result-box">
             <span id="status-badge" class="badge" style="background:#9e9e9e;">JEJAK SAHABAT BUMI</span>
-            <h3 id="result-title" style="margin: 4px 0; font-size: 17px;">Siap Mendeteksi...</h3>
-            <p id="result-desc" style="margin: 0; font-size: 14px; line-height: 1.5;">
-                Arahkan buah, sayuran, tanaman, botol, gelas, buku, atau benda sehari-hari lainnya ke kamera.
+            <h3 id="result-title" style="margin: 4px 0; font-size: 16.5px;">Siap Mendeteksi...</h3>
+            <p id="result-desc" style="margin: 0; font-size: 13.5px; line-height: 1.45;">
+                Arahkan buah, sayuran, daun, botol, gelas, buku/kertas, atau benda di sekitar ke kamera.
             </p>
         </div>
     </div>
@@ -181,50 +200,55 @@
             "spoon", "bowl", "scissors", "book", "cell phone",
             "laptop", "keyboard", "mouse", "remote", "toothbrush",
             "hair drier", "backpack", "handbag", "suitcase",
-            "umbrella", "clock", "vase"
+            "umbrella", "clock", "vase", "chair", "dining table",
+            "tv", "teddy bear", "sports ball"
         ];
 
         const LABEL_ID = {
-            "banana": "pisang",
-            "apple": "apel",
-            "orange": "jeruk",
-            "broccoli": "brokoli",
-            "carrot": "wortel",
-            "sandwich": "roti lapis",
-            "cake": "kue",
-            "donut": "donat",
-            "hot dog": "roti sosis",
-            "pizza": "makanan piza",
-            "potted plant": "tanaman pot / daun",
-            "bottle": "botol",
-            "cup": "gelas",
+            "banana": "pisang / kulit buah",
+            "apple": "apel / sisa buah",
+            "orange": "jeruk / kulit jeruk",
+            "broccoli": "brokoli / sayuran",
+            "carrot": "wortel / sayuran",
+            "sandwich": "sisa roti",
+            "cake": "sisa kue",
+            "donut": "sisa makanan",
+            "hot dog": "sisa makanan",
+            "pizza": "sisa makanan",
+            "potted plant": "daun / tanaman",
+            "bottle": "botol plastik / kaca",
+            "cup": "gelas plastik / kertas",
             "wine glass": "gelas kaca",
-            "fork": "garpu",
+            "fork": "garpu plastik / logam",
             "knife": "pisau",
-            "spoon": "sendok",
+            "spoon": "sendok plastik / logam",
             "bowl": "mangkuk",
             "scissors": "gunting",
-            "book": "buku / kertas",
-            "cell phone": "ponsel",
-            "laptop": "laptop",
-            "keyboard": "papan ketik",
-            "mouse": "tetikus",
-            "remote": "remot",
-            "toothbrush": "sikat gigi",
-            "hair drier": "pengering rambut",
-            "backpack": "tas ransel",
-            "handbag": "tas tangan",
+            "book": "kertas / buku / kardus",
+            "cell phone": "limbah elektronik (HP)",
+            "laptop": "limbah elektronik",
+            "keyboard": "limbah elektronik",
+            "mouse": "limbah elektronik",
+            "remote": "limbah elektronik",
+            "toothbrush": "sikat gigi plastik",
+            "hair drier": "limbah elektronik",
+            "backpack": "tas / kain",
+            "handbag": "tas / plastik",
             "suitcase": "koper",
             "umbrella": "payung",
             "clock": "jam",
-            "vase": "vas"
+            "vase": "vas / pot plastik",
+            "chair": "kursi plastik/kayu",
+            "teddy bear": "boneka / kain",
+            "sports ball": "bola karet/plastik"
         };
 
         let detector = null;
+        let modelPromise = null;
         let currentStream = null;
         let facingMode = "environment";
         let isRunning = false;
-        let loopId = null;
+        let timerId = null;
         let voiceEnabled = true;
         let quizEnabled = false;
         let score = 0;
@@ -234,8 +258,38 @@
         let missionCooldown = false;
 
         const video = document.getElementById("webcam");
+        const previewImg = document.getElementById("preview-img");
         const canvas = document.getElementById("overlay");
         const ctx = canvas.getContext("2d");
+        const statusBar = document.getElementById("ai-status");
+
+        // 1. LANGSUNG UNDUH OTAK AI OTOMATIS BEGITU HALAMAN DIBUKA
+        async function preloadModel() {
+            if (detector) return detector;
+            if (!modelPromise) {
+                modelPromise = cocoSsd.load({ base: "lite_mobilenet_v2" })
+                    .then((loadedModel) => {
+                        detector = loadedModel;
+                        statusBar.innerText = "✅ Sensor AI Siap Digunakan!";
+                        statusBar.style.background = "#e8f5e9";
+                        statusBar.style.color = "#1b5e20";
+                        return detector;
+                    })
+                    .catch((err) => {
+                        modelPromise = null;
+                        statusBar.innerText = "⚠️ Koneksi lambat. Klik Buka Kamera untuk mencoba lagi.";
+                        statusBar.style.background = "#ffebee";
+                        statusBar.style.color = "#c62828";
+                        throw err;
+                    });
+            }
+            return modelPromise;
+        }
+
+        // Jalankan preload seketika saat halaman selesai dimuat
+        window.addEventListener("DOMContentLoaded", () => {
+            preloadModel();
+        });
 
         function translateLabel(rawLabel) {
             const clean = rawLabel.toLowerCase();
@@ -244,23 +298,28 @@
 
         function updateCamButtonLabel() {
             const camBtn = document.getElementById("cam-btn");
-            camBtn.innerText = facingMode === "environment"
-                ? "🔄 Kamera: Belakang"
-                : "🔄 Kamera: Depan";
+            camBtn.innerText = facingMode === "environment" ? "🔄 Belakang" : "🔄 Depan";
         }
 
         async function setupCamera() {
+            previewImg.style.display = "none";
+            video.style.display = "block";
+
             if (currentStream) {
                 currentStream.getTracks().forEach(track => track.stop());
             }
 
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                throw new Error("Browser tidak mendukung akses kamera. Gunakan Google Chrome.");
+                throw new Error("Browser tidak mendukung kamera. Buka lewat Google Chrome.");
             }
 
             try {
                 currentStream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: facingMode },
+                    video: {
+                        facingMode: facingMode,
+                        width: { ideal: 480 },
+                        height: { ideal: 360 }
+                    },
                     audio: false
                 });
             } catch (e) {
@@ -279,18 +338,14 @@
                 };
             });
 
-            canvas.width = video.videoWidth || 640;
-            canvas.height = video.videoHeight || 480;
+            canvas.width = video.videoWidth || 480;
+            canvas.height = video.videoHeight || 360;
             updateCamButtonLabel();
         }
 
         async function startApp() {
-            if (isRunning) return;
             const startBtn = document.getElementById("start-btn");
-            const title = document.getElementById("result-title");
-            const desc = document.getElementById("result-desc");
-
-            startBtn.innerText = "Membuka Kamera...";
+            startBtn.innerText = "Membuka...";
             startBtn.disabled = true;
 
             try {
@@ -299,22 +354,54 @@
                 startBtn.style.display = "none";
 
                 if (!detector) {
-                    title.innerText = "⏳ Sedang mengunduh otak AI...";
-                    desc.innerText = "Kamera sudah aktif. Mohon tunggu sebentar (pastikan koneksi internet lancar).";
-                    detector = await cocoSsd.load({ base: "lite_mobilenet_v2" });
+                    statusBar.innerText = "⏳ Menyelesaikan unduhan AI (sebentar lagi)...";
+                    await preloadModel();
                 }
 
-                title.innerText = "Siap Mendeteksi...";
-                desc.innerText = "Arahkan buah, sayuran, tanaman, botol, gelas, buku, atau benda sehari-hari lainnya ke kamera.";
-                
                 if (quizEnabled) generateMission();
-                detectFrame();
+                runDetectionLoop();
             } catch (err) {
                 isRunning = false;
-                startBtn.innerText = "Mulai Kamera";
+                startBtn.innerText = "📷 Buka Kamera";
                 startBtn.disabled = false;
-                alert("Gagal memuat: " + err.message + "\nPastikan izin kamera aktif di Google Chrome.");
+                alert("Kamera gagal dibuka: " + err.message + "\nKamu tetap bisa memakai tombol '📸 Foto / Galeri' di sebelahnya!");
             }
+        }
+
+        // Fitur Tambahan: Deteksi langsung dari Foto Kamera HP / Galeri (Super Cepat di HP!)
+        async function handlePhotoUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            isRunning = false;
+            if (timerId) clearTimeout(timerId);
+            if (currentStream) {
+                currentStream.getTracks().forEach(track => track.stop());
+            }
+            document.getElementById("start-btn").style.display = "inline-flex";
+            document.getElementById("start-btn").disabled = false;
+            document.getElementById("start-btn").innerText = "📷 Buka Kamera";
+
+            const reader = new FileReader();
+            reader.onload = async function(e) {
+                video.style.display = "none";
+                previewImg.src = e.target.result;
+                previewImg.style.display = "block";
+
+                previewImg.onload = async function() {
+                    canvas.width = previewImg.naturalWidth || 480;
+                    canvas.height = previewImg.naturalHeight || 360;
+
+                    if (!detector) {
+                        statusBar.innerText = "⏳ Menyiapkan sensor AI...";
+                        await preloadModel();
+                    }
+
+                    const predictions = await detector.detect(previewImg);
+                    drawPredictions(predictions);
+                };
+            };
+            reader.readAsDataURL(file);
         }
 
         async function switchCamera() {
@@ -322,24 +409,20 @@
             updateCamButtonLabel();
 
             if (!isRunning) return;
-
-            if (loopId) {
-                cancelAnimationFrame(loopId);
-                loopId = null;
-            }
+            if (timerId) clearTimeout(timerId);
 
             try {
                 await setupCamera();
-                detectFrame();
+                runDetectionLoop();
             } catch (err) {
-                alert("Gagal mengganti kamera pada perangkat ini.");
+                alert("Kamera tidak bisa diganti pada perangkat ini.");
             }
         }
 
         function toggleVoice() {
             voiceEnabled = !voiceEnabled;
             const btn = document.getElementById("voice-btn");
-            btn.innerText = voiceEnabled ? "🔊 Suara: ON" : "🔇 Suara: OFF";
+            btn.innerText = voiceEnabled ? "🔊 Suara" : "🔇 Bisu";
             btn.classList.toggle("active", voiceEnabled);
             if (!voiceEnabled && "speechSynthesis" in window) {
                 window.speechSynthesis.cancel();
@@ -351,20 +434,18 @@
             const btn = document.getElementById("quiz-btn");
             const panel = document.getElementById("quiz-panel");
 
-            btn.innerText = quizEnabled ? "🎯 Mode Kuis: ON" : "🎯 Mode Kuis: OFF";
+            btn.innerText = quizEnabled ? "🎯 Kuis: ON" : "🎯 Kuis: OFF";
             btn.classList.toggle("active", quizEnabled);
             panel.style.display = quizEnabled ? "block" : "none";
 
-            if (quizEnabled && isRunning) {
-                generateMission();
-            }
+            if (quizEnabled) generateMission();
         }
 
         function generateMission() {
             const options = ["Organik", "Anorganik"];
             currentTarget = options[Math.floor(Math.random() * options.length)];
             document.getElementById("mission-text").innerHTML =
-                `Tunjukkan benda <strong>${currentTarget}</strong> ke kamera di proyek JEJAK SAHABAT BUMI!`;
+                `Tunjukkan atau foto benda <strong>${currentTarget}</strong> sekarang!`;
             speak(`Tantangan baru! Tunjukkan benda ${currentTarget}.`, true);
         }
 
@@ -390,10 +471,21 @@
             return "Lainnya";
         }
 
-        async function detectFrame() {
+        async function runDetectionLoop() {
             if (!isRunning || !detector) return;
 
-            const predictions = await detector.detect(video);
+            try {
+                const predictions = await detector.detect(video);
+                drawPredictions(predictions);
+            } catch (e) {
+                // Abaikan frame yang terlewat
+            }
+
+            // Jeda 250ms (4x per detik) agar HP tidak panas/ngelag
+            timerId = setTimeout(runDetectionLoop, 250);
+        }
+
+        function drawPredictions(predictions) {
             ctx.clearRect(0, 0, canvas.width, canvas.height);
 
             let detectedCategory = null;
@@ -401,7 +493,7 @@
             let detectedConfidence = 0;
 
             predictions.forEach((pred) => {
-                if (pred.score < 0.55) return;
+                if (pred.score < 0.45) return; // Lebih sensitif agar mudah mendeteksi di HP
 
                 const category = classifyLabel(pred.class);
                 const labelId = translateLabel(pred.class);
@@ -412,18 +504,18 @@
                 if (category === "Anorganik") color = "#f9a825";
 
                 ctx.strokeStyle = color;
-                ctx.lineWidth = 3;
+                ctx.lineWidth = 4;
                 ctx.strokeRect(x, y, width, height);
 
-                const statusText = category === "Lainnya" ? "Umum" : category;
+                const statusText = category === "Lainnya" ? "Benda Umum" : category;
                 const text = `${labelId} (${statusText}) ${Math.round(pred.score * 100)}%`;
-                ctx.font = "bold 14px Segoe UI";
+                ctx.font = "bold 15px Segoe UI";
                 const textWidth = ctx.measureText(text).width;
                 ctx.fillStyle = color;
-                ctx.fillRect(x, Math.max(0, y - 24), textWidth + 12, 24);
+                ctx.fillRect(x, Math.max(0, y - 26), textWidth + 12, 26);
 
                 ctx.fillStyle = category === "Anorganik" ? "#111" : "#fff";
-                ctx.fillText(text, x + 6, Math.max(17, y - 7));
+                ctx.fillText(text, x + 6, Math.max(18, y - 8));
 
                 if (!detectedCategory && (category === "Organik" || category === "Anorganik")) {
                     detectedCategory = category;
@@ -433,7 +525,6 @@
             });
 
             updateResultBox(detectedCategory, detectedLabelId, detectedConfidence);
-            loopId = requestAnimationFrame(detectFrame);
         }
 
         function updateResultBox(category, labelId, confidence) {
@@ -446,8 +537,8 @@
                 box.className = "result-box";
                 badge.style.background = "#9e9e9e";
                 badge.innerText = "JEJAK SAHABAT BUMI";
-                title.innerText = "Arahkan Objek ke Kamera";
-                desc.innerText = "Arahkan buah, sayuran, tanaman, botol, gelas, buku, atau benda sehari-hari lainnya ke kamera.";
+                title.innerText = "Arahkan Benda ke Kamera";
+                desc.innerText = "Dekatkan buah, sayuran, daun, botol, gelas, atau kertas/buku hingga muncul kotak warna.";
                 return;
             }
 
@@ -456,14 +547,14 @@
                 badge.style.background = "#2e7d32";
                 badge.innerText = `Organik • ${labelId} (${confidence}%)`;
                 title.innerText = "🟢 Kategori Organik";
-                desc.innerText = "Mudah terurai secara alami dan berpotensi diolah menjadi kompos.";
+                desc.innerText = "Mudah terurai secara alami dan bisa diolah menjadi pupuk kompos.";
                 speak(`Terdeteksi ${labelId}, termasuk kategori organik.`);
             } else if (category === "Anorganik") {
                 box.className = "result-box anorganik";
                 badge.style.background = "#f57f17";
                 badge.innerText = `Anorganik • ${labelId} (${confidence}%)`;
                 title.innerText = "🟡 Kategori Anorganik";
-                desc.innerText = "Lebih lama terurai; jika berupa sampah, pilah untuk didaur ulang.";
+                desc.innerText = "Sulit terurai alami; pilah untuk didaur ulang atau dikreasikan.";
                 speak(`Terdeteksi ${labelId}, termasuk kategori anorganik.`);
             }
 
@@ -472,7 +563,7 @@
                 score += 10;
                 document.getElementById("score-display").innerText = `Skor: ${score}`;
                 document.getElementById("mission-text").innerHTML =
-                    `✅ Tepat! <strong>${labelId}</strong> termasuk <strong>${currentTarget}</strong> (+10 poin).`;
+                    `✅ Hebat! <strong>${labelId}</strong> termasuk <strong>${currentTarget}</strong> (+10 poin).`;
                 speak(`Benar sekali! ${labelId} termasuk ${currentTarget}.`, true);
 
                 setTimeout(() => {
