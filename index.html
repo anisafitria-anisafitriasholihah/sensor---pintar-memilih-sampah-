@@ -170,7 +170,6 @@
     </div>
 
     <script>
-        // Daftar kategori objek bawaan COCO-SSD yang diperluas
         const ORGANIK_ITEMS = [
             "banana", "apple", "orange", "broccoli", "carrot",
             "sandwich", "cake", "donut", "hot dog", "pizza",
@@ -185,7 +184,6 @@
             "umbrella", "clock", "vase"
         ];
 
-        // Terjemahan label bawaan COCO-SSD ke bahasa Indonesia
         const LABEL_ID = {
             "banana": "pisang",
             "apple": "apel",
@@ -256,20 +254,29 @@
                 currentStream.getTracks().forEach(track => track.stop());
             }
 
-            const constraints = {
-                video: {
-                    facingMode: { ideal: facingMode },
-                    width: { ideal: 640 },
-                    height: { ideal: 480 }
-                },
-                audio: false
-            };
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                throw new Error("Browser tidak mendukung akses kamera. Gunakan Google Chrome.");
+            }
 
-            currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+            try {
+                currentStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: facingMode },
+                    audio: false
+                });
+            } catch (e) {
+                currentStream = await navigator.mediaDevices.getUserMedia({
+                    video: true,
+                    audio: false
+                });
+            }
+
             video.srcObject = currentStream;
 
             await new Promise((resolve) => {
-                video.onloadedmetadata = () => resolve();
+                video.onloadedmetadata = () => {
+                    video.play();
+                    resolve();
+                };
             });
 
             canvas.width = video.videoWidth || 640;
@@ -280,23 +287,33 @@
         async function startApp() {
             if (isRunning) return;
             const startBtn = document.getElementById("start-btn");
-            startBtn.innerText = "Memuat AI...";
+            const title = document.getElementById("result-title");
+            const desc = document.getElementById("result-desc");
+
+            startBtn.innerText = "Membuka Kamera...";
             startBtn.disabled = true;
 
             try {
-                if (!detector) {
-                    detector = await cocoSsd.load();
-                }
                 await setupCamera();
-
                 isRunning = true;
                 startBtn.style.display = "none";
+
+                if (!detector) {
+                    title.innerText = "⏳ Sedang mengunduh otak AI...";
+                    desc.innerText = "Kamera sudah aktif. Mohon tunggu sebentar (pastikan koneksi internet lancar).";
+                    detector = await cocoSsd.load({ base: "lite_mobilenet_v2" });
+                }
+
+                title.innerText = "Siap Mendeteksi...";
+                desc.innerText = "Arahkan buah, sayuran, tanaman, botol, gelas, buku, atau benda sehari-hari lainnya ke kamera.";
+                
                 if (quizEnabled) generateMission();
                 detectFrame();
             } catch (err) {
+                isRunning = false;
                 startBtn.innerText = "Mulai Kamera";
                 startBtn.disabled = false;
-                alert("Kamera tidak dapat diakses. Pastikan izin kamera aktif dan halaman dibuka lewat koneksi aman (HTTPS / localhost).");
+                alert("Gagal memuat: " + err.message + "\nPastikan izin kamera aktif di Google Chrome.");
             }
         }
 
